@@ -1,0 +1,145 @@
+# Data Flow
+
+## Flow 1: URL Submission
+
+```
+User                    Frontend              API Route           Database          BullMQ
+ │                        │                      │                   │                │
+ │  Paste reel URL        │                      │                   │                │
+ │───────────────────────>│                      │                   │                │
+ │                        │  POST /api/reels     │                   │                │
+ │                        │─────────────────────>│                   │                │
+ │                        │                      │  Validate URL     │                │
+ │                        │                      │  format            │                │
+ │                        │                      │                   │                │
+ │                        │                      │  Check duplicate  │                │
+ │                        │                      │──────────────────>│                │
+ │                        │                      │  Not found        │                │
+ │                        │                      │<──────────────────│                │
+ │                        │                      │                   │                │
+ │                        │                      │  Create reel      │                │
+ │                        │                      │  status=PENDING   │                │
+ │                        │                      │──────────────────>│                │
+ │                        │                      │  reel.id          │                │
+ │                        │                      │<──────────────────│                │
+ │                        │                      │                   │                │
+ │                        │                      │  Enqueue job      │                │
+ │                        │                      │─────────────────────────────────-->│
+ │                        │                      │                   │                │
+ │                        │  202 Accepted        │                   │                │
+ │                        │  { reelId, status }  │                   │                │
+ │                        │<─────────────────────│                   │                │
+ │  Show "Processing..."  │                      │                   │                │
+ │<───────────────────────│                      │                   │                │
+```
+
+**Duplicate handling:** If the URL already exists in the database, the API returns the existing reel record with its current status (200 OK) instead of creating a new job.
+
+## Flow 2: Background Processing Pipeline
+
+```
+BullMQ Worker          yt-dlp         Supabase       Whisper API     Claude API      Database
+     │                   │               │               │               │              │
+     │  Download reel    │               │               │               │              │
+     │──────────────────>│               │               │               │              │
+     │  video + metadata │               │               │               │              │
+     │<──────────────────│               │               │               │              │
+     │                   │               │               │               │              │
+     │  Upload video + thumbnail         │               │               │              │
+     │──────────────────────────────────>│               │               │              │
+     │  public URLs                      │               │               │              │
+     │<──────────────────────────────────│               │               │              │
+     │                   │               │               │               │              │
+     │  Update reel: status=DOWNLOADED, videoUrl, thumbnailUrl           │              │
+     │─────────────────────────────────────────────────────────────────────────────────>│
+     │                   │               │               │               │              │
+     │  Extract audio    │               │               │               │              │
+     │  Send to Whisper  │               │               │               │              │
+     │──────────────────────────────────────────────────>│               │              │
+     │  transcript (timestamped, multilingual)           │               │              │
+     │<──────────────────────────────────────────────────│               │              │
+     │                   │               │               │               │              │
+     │  Extract key frames from video    │               │               │              │
+     │  Send frames + transcript to Claude               │               │              │
+     │──────────────────────────────────────────────────────────────────>│              │
+     │  { tags[], summary, language }    │               │               │              │
+     │<──────────────────────────────────────────────────────────────────│              │
+     │                   │               │               │               │              │
+     │  Store transcript, tags, embeddings               │               │              │
+     │  Update reel: status=PROCESSED    │               │               │              │
+     │─────────────────────────────────────────────────────────────────────────────────>│
+     │                   │               │               │               │              │
+```
+
+### Pipeline Steps in Detail
+
+| Step | Input | Output | Duration |
+|------|-------|--------|----------|
+| 1. Download | Instagram URL | MP4 video + metadata JSON | 5-15s |
+| 2. Upload | MP4 + thumbnail | Supabase public URLs | 2-5s |
+| 3. Transcribe | Audio track | Timestamped transcript (EN + HE) | 5-20s |
+| 4. Analyze | Key frames + transcript | 20-40 tags + summary | 10-30s |
+| 5. Store | All outputs | Database records | <1s |
+
+**Total pipeline time:** 25-70 seconds per reel.
+
+### Error Handling
+
+- Each step has independent retry logic (3 attempts with exponential backoff).
+- If yt-dlp fails (e.g., private reel, deleted reel), the reel status is set to `FAILED` with an error message.
+- If Whisper or Claude fails, the pipeline retries. After 3 failures, the reel is marked `FAILED` and the user is notified.
+- Partial results are preserved: if transcription succeeds but tagging fails, the transcript is saved and only tagging is retried.
+
+### Reel Status State Machine
+
+```
+PENDING → DOWNLOADING → DOWNLOADED → TRANSCRIBING → TAGGING → PROCESSED
+    │          │              │             │            │
+    └──────────┴──────────────┴─────────────┴────────────┴──→ FAILED
+```
+
+## Flow 3: Search Query
+
+```
+User                Frontend              API Route            Database
+ │                    │                      │                    │
+ │  Type search       │                      │                    │
+ │  "yoga routine"    │                      │                    │
+ │───────────────────>│                      │                    │
+ │                    │  GET /api/search      │                    │
+ │                    │  ?q=yoga+routine      │                    │
+ │                    │  &tags=fitness        │                    │
+ │                    │─────────────────────>│                    │
+ │                    │                      │                    │
+ │                    │                      │  Full-text search  │
+ │                    │                      │  on transcript +   │
+ │                    │                      │  tags              │
+ │                    │                      │──────────────────>│
+ │                    │                      │                    │
+ │                    │                      │  Vector similarity │
+ │                    │                      │  on query embedding│
+ │                    │                      │──────────────────>│
+ │                    │                      │                    │
+ │                    │                      │  Merge + rank      │
+ │                    │                      │  results           │
+ │                    │                      │<──────────────────│
+ │                    │                      │                    │
+ │                    │  200 OK              │                    │
+ │                    │  { reels[], total }  │                    │
+ │                    │<─────────────────────│                    │
+ │  Display results   │                      │                    │
+ │<───────────────────│                      │                    │
+```
+
+### Search Modes
+
+| Mode | Mechanism | Use Case |
+|------|-----------|----------|
+| Text search | PostgreSQL `tsvector` full-text search on transcript + tags | Exact keyword matching |
+| Semantic search | pgvector cosine similarity on query embedding | Conceptual/fuzzy matching |
+| Tag filter | Exact match on tag names | Browsing by category |
+| Hybrid | Text + semantic scores combined with RRF (Reciprocal Rank Fusion) | Default search mode |
+
+### Pagination
+
+Search results are paginated with cursor-based pagination. Default page size is 20 reels. Results are ordered by relevance score (hybrid of text + semantic match).
