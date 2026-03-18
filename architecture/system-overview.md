@@ -70,15 +70,17 @@ All data (metadata, transcript, tags, embeddings) is stored in PostgreSQL. The `
 | Component | Responsibility |
 |-----------|---------------|
 | Next.js App Router | SSR pages, API routes, auth middleware |
-| React 19 + shadcn/ui | Interactive UI, search interface, reel cards |
+| React 19 + shadcn/ui | Interactive UI, search interface, reel cards, collections |
 | NextAuth.js | Google OAuth login, session management |
+| TanStack Query | Client-side data fetching, infinite scroll pagination |
 | BullMQ + Redis | Job queue for async video processing pipeline |
 | yt-dlp | Instagram Reel video download and metadata extraction |
 | OpenAI Whisper API | Audio-to-text transcription (multilingual) |
-| Anthropic Claude API | Vision analysis + semantic tag generation |
-| PostgreSQL + Prisma | Relational data storage, schema migrations |
-| pgvector | Vector similarity search for semantic queries |
-| Supabase Storage | S3-compatible object storage for videos and thumbnails |
+| Anthropic Claude API | Vision analysis + semantic tag generation (ingestion only — not used in search) |
+| OpenAI Embeddings | text-embedding-3-small for reel content + search query embedding |
+| PostgreSQL + Prisma | Relational data storage, schema migrations, full-text search (GIN index) |
+| pgvector | Vector similarity search with HNSW index for semantic queries |
+| Supabase Storage | S3-compatible object storage for thumbnails |
 
 ## Tech Rationale
 

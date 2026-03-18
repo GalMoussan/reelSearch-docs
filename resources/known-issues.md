@@ -45,6 +45,15 @@ This is the initial release of ReelSearch. The following items must be configure
   6. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in .env
 - **Related:** T005 (NextAuth configuration), T033 (Login page)
 
+### [ISSUE-004] Dead NL search API route and service
+
+- **Status:** Open / Cleanup Needed
+- **Severity:** Low
+- **Affected area:** Search
+- **Description:** The `POST /api/search/nl` route and `src/services/nl-search.ts` service are no longer used by the frontend after the search simplification (2026-03-18). The NL search component now calls `GET /api/reels?q=` directly. These files can be safely deleted.
+- **Workaround:** No user impact — unused code.
+- **Related:** T021 (Natural language search)
+
 ---
 
 ## Template

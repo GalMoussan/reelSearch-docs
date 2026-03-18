@@ -70,12 +70,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
-## [Unreleased]
+## [Unreleased] - 2026-03-18
 
 ### Added
+- Bulk import endpoint (POST /api/reels/bulk)
+- Language filter endpoint (GET /api/reels/languages)
+- Filter bar component with language, date range, and status filters
+- Collection sidebar and collection sheet for organizing reels
+- Rediscover section for random reel surfacing
+- Backfill script for generating embeddings on existing reels
+- HNSW vector index for faster semantic search (migration 0006)
+- Full-text search now includes title field (migration 0005)
 
 ### Changed
+- Search architecture simplified: removed Claude NL decomposition from search flow, AI Search mode now uses the same hybrid search (FTS + semantic embedding + RRF) as keyword search — faster, cheaper, same quality
+- Multi-tag filtering now uses AND logic (reel must have ALL selected tags) instead of OR logic (any one tag matched)
+- Hybrid search pagination fixed: ranked IDs are now paginated before querying Prisma, so page 2+ returns correct results in rank order
+- NL search toggle simplified to a single "AI Search" button instead of a broken dual-button toggle
 
 ### Fixed
+- Tag filtering was not narrowing results — `some: { name: { in: tags } }` returned reels matching ANY tag, now uses per-tag conditions ANDed together
+- Hybrid search pages 2+ returned wrong results — Prisma pagination (`skip/take`) was applied in `createdAt` order before JS re-sort by relevance
+- NL search "Keyword" button incorrectly activated AI mode (both buttons called `handleModeChange(true)`)
 
 ### Removed
+- Claude API call from search flow (was in POST /api/search/nl via `naturalLanguageSearch` → `decompose`)
+- AI reasoning panel and search plan display from NL search results UI

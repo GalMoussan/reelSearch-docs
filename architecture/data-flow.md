@@ -135,11 +135,17 @@ User                Frontend              API Route            Database
 
 | Mode | Mechanism | Use Case |
 |------|-----------|----------|
-| Text search | PostgreSQL `tsvector` full-text search on transcript + tags | Exact keyword matching |
-| Semantic search | pgvector cosine similarity on query embedding | Conceptual/fuzzy matching |
-| Tag filter | Exact match on tag names | Browsing by category |
-| Hybrid | Text + semantic scores combined with RRF (Reciprocal Rank Fusion) | Default search mode |
+| Text search | PostgreSQL `tsvector` full-text search on title + transcript + summary (English dictionary with 'simple' fallback for Hebrew) | Exact keyword matching |
+| Semantic search | pgvector cosine similarity on query embedding (OpenAI text-embedding-3-small, HNSW index) | Conceptual/fuzzy matching |
+| Tag filter | AND-match on tag names (reel must have ALL selected tags) | Browsing by category |
+| Hybrid | Text + semantic scores combined with RRF (Reciprocal Rank Fusion, K=60) | Default search mode |
+| ILIKE fallback | Case-insensitive substring match on title, summary, transcript | Last resort when FTS + semantic return nothing |
+
+All search modes go through a single endpoint: `GET /api/reels?q=&tags=`. There is no separate Claude-based NL decomposition step — the hybrid search (FTS + semantic embedding) handles natural language queries directly.
 
 ### Pagination
 
-Search results are paginated with cursor-based pagination. Default page size is 20 reels. Results are ordered by relevance score (hybrid of text + semantic match).
+Results use offset-based pagination (page + limit). Default page size is 20 reels.
+
+- **Without search query:** Ordered by `createdAt DESC`, paginated via Prisma `skip/take`.
+- **With search query (hybrid):** Ranked IDs are computed first via RRF, then sliced to the requested page. Only the page's IDs are fetched from Prisma, preserving rank order.
