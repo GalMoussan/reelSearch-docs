@@ -77,7 +77,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Language filter endpoint (GET /api/reels/languages)
 - Filter bar component with language, date range, and status filters
 - Collection sidebar and collection sheet for organizing reels
-- Rediscover section for random reel surfacing
+- Rediscover section for random reel surfacing (semantic ranking of unseen reels)
+- Reel notes — per-reel personal notes with auto-save (debounced PUT /api/reels/:id/notes)
+- Reel export — download reel as Markdown file (title, tags, summary, transcript, notes)
+- Reel detail page — dedicated /reels/:id page alongside existing modal view
+- Retry endpoint (POST /api/reels/:id/retry) for re-processing failed reels
+- Rate limiting utility — Redis-based sliding window rate limiter on API routes
 - Backfill script for generating embeddings on existing reels
 - HNSW vector index for faster semantic search (migration 0006)
 - Full-text search now includes title field (migration 0005)

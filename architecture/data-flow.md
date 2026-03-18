@@ -149,3 +149,81 @@ Results use offset-based pagination (page + limit). Default page size is 20 reel
 
 - **Without search query:** Ordered by `createdAt DESC`, paginated via Prisma `skip/take`.
 - **With search query (hybrid):** Ranked IDs are computed first via RRF, then sliced to the requested page. Only the page's IDs are fetched from Prisma, preserving rank order.
+
+## Flow 4: Bulk Import
+
+```
+User                Frontend              API Route           Database          BullMQ
+ │                    │                      │                   │                │
+ │  Paste multiple    │                      │                   │                │
+ │  URLs              │                      │                   │                │
+ │───────────────────>│                      │                   │                │
+ │                    │  POST /api/reels/bulk│                   │                │
+ │                    │  { urls: [...] }     │                   │                │
+ │                    │─────────────────────>│                   │                │
+ │                    │                      │                   │                │
+ │                    │                      │  For each URL:    │                │
+ │                    │                      │  Validate format  │                │
+ │                    │                      │  Check duplicate  │                │
+ │                    │                      │──────────────────>│                │
+ │                    │                      │                   │                │
+ │                    │                      │  Create reel      │                │
+ │                    │                      │  (if new)         │                │
+ │                    │                      │──────────────────>│                │
+ │                    │                      │                   │                │
+ │                    │                      │  Enqueue job      │                │
+ │                    │                      │  (if new)         │                │
+ │                    │                      │─────────────────────────────────-->│
+ │                    │                      │                   │                │
+ │                    │  200 OK              │                   │                │
+ │                    │  { created, skipped }│                   │                │
+ │                    │<─────────────────────│                   │                │
+ │  Show summary      │                      │                   │                │
+ │<───────────────────│                      │                   │                │
+```
+
+**Behavior:** Each URL is validated and deduplicated independently. Already-existing URLs are skipped. New URLs are created as `PENDING` and enqueued for background processing. The response includes counts of created and skipped URLs.
+
+## Flow 5: Collections CRUD
+
+```
+User                Frontend              API Route           Database
+ │                    │                      │                   │
+ │  Create collection │                      │                   │
+ │───────────────────>│                      │                   │
+ │                    │  POST /api/collections                   │
+ │                    │  { name, color }     │                   │
+ │                    │─────────────────────>│                   │
+ │                    │                      │  Create record    │
+ │                    │                      │──────────────────>│
+ │                    │  201 { collection }  │                   │
+ │                    │<─────────────────────│                   │
+ │                    │                      │                   │
+ │  Add reel to       │                      │                   │
+ │  collection        │                      │                   │
+ │───────────────────>│                      │                   │
+ │                    │  POST /api/collections/:id/reels         │
+ │                    │  { reelId }          │                   │
+ │                    │─────────────────────>│                   │
+ │                    │                      │  Create join      │
+ │                    │                      │  record           │
+ │                    │                      │──────────────────>│
+ │                    │  200 OK              │                   │
+ │                    │<─────────────────────│                   │
+ │                    │                      │                   │
+ │  Filter by         │                      │                   │
+ │  collection        │                      │                   │
+ │───────────────────>│                      │                   │
+ │                    │  GET /api/reels      │                   │
+ │                    │  ?collectionId=xyz   │                   │
+ │                    │─────────────────────>│                   │
+ │                    │                      │  Filter reels     │
+ │                    │                      │  by collection    │
+ │                    │                      │──────────────────>│
+ │                    │  200 { reels[] }     │                   │
+ │                    │<─────────────────────│                   │
+ │  Display filtered  │                      │                   │
+ │<───────────────────│                      │                   │
+```
+
+**Data model:** Collections belong to a user and have a many-to-many relationship with reels. A reel can belong to multiple collections. Filtering by collection is supported as an additional condition on `GET /api/reels`.

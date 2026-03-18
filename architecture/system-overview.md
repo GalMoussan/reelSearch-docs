@@ -82,6 +82,41 @@ All data (metadata, transcript, tags, embeddings) is stored in PostgreSQL. The `
 | pgvector | Vector similarity search with HNSW index for semantic queries |
 | Supabase Storage | S3-compatible object storage for thumbnails |
 
+## Additional Features (Post-v1.0.0)
+
+### Collections
+
+Users can organize reels into named collections (folders). Each collection has a name, optional description, and color. Reels can belong to multiple collections.
+
+| Endpoint | Method | Purpose |
+|----------|--------|---------|
+| `/api/collections` | GET | List user's collections with reel counts |
+| `/api/collections` | POST | Create a new collection |
+| `/api/collections/:id` | GET/PUT/DELETE | Read, update, or delete a collection |
+| `/api/collections/:id/reels` | POST/DELETE | Add or remove reels from a collection |
+
+Frontend components: collection sidebar, collection sheet, collection filter in reel grid.
+
+### Reel Notes
+
+Each reel supports user-authored notes (up to 5,000 characters). Notes auto-save with a 1.5-second debounce via `PUT /api/reels/:id/notes`. Displayed in the reel detail modal/page.
+
+### Reel Export
+
+Users can export a reel's full data (title, URL, tags, summary, transcript, and notes) as a downloadable Markdown file via the export button on the reel detail view.
+
+### Rediscover / Resurface
+
+A "Rediscover" section on the home page surfaces reels the user hasn't viewed recently. If a recent search query is available, it uses semantic similarity to rank candidates. Otherwise, it returns the oldest unseen reels. Excludes reels viewed in the last 30 days.
+
+| Endpoint | Method | Purpose |
+|----------|--------|---------|
+| `/api/reels/resurface` | GET | Get up to 5 unseen reels for the user |
+
+### Rate Limiting
+
+Redis-based sliding window rate limiter (`src/lib/rate-limit.ts`). Uses `INCR` + `EXPIRE` on Redis keys to enforce per-key request limits within configurable time windows.
+
 ## Tech Rationale
 
 - **Next.js 15 App Router** -- Server components reduce client JS, API routes co-locate backend logic, built-in auth integration.

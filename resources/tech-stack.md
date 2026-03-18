@@ -31,6 +31,7 @@
 |-----------|---------|------|-----------|
 | OpenAI Whisper API | latest | Audio transcription | Best-in-class multilingual transcription. Handles Hebrew natively. API avoids GPU infra. |
 | Anthropic Claude API | latest | Vision + tagging | Strong multilingual understanding, reliable structured output. Claude Vision analyzes video frames. |
+| OpenAI Embeddings | text-embedding-3-small | Semantic search | Generates embeddings for reel content and search queries. Powers hybrid search via pgvector cosine similarity. |
 
 ## Auth
 
@@ -51,6 +52,12 @@
 |-----------|---------|------|-----------|
 | yt-dlp | latest | Video download | Standard tool for downloading Instagram Reels. Active maintenance, handles auth/rate limits. |
 | ffmpeg | latest | Audio/frame extraction | Industry-standard multimedia tool. Extracts audio for Whisper, key frames for Claude Vision. |
+
+## Data Fetching
+
+| Technology | Version | Role | Rationale |
+|-----------|---------|------|-----------|
+| TanStack Query | v5 | Client-side data fetching | Declarative data fetching with caching, refetching, and infinite scroll support. Used for reels, tags, collections, and notes queries. |
 
 ## Validation
 
